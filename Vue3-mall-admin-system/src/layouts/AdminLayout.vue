@@ -1,5 +1,5 @@
 <script setup>
-import { h, ref, computed } from 'vue'
+import { h, ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   NLayout,
@@ -11,8 +11,7 @@ import {
   NAvatar,
   NDropdown,
   NSpace,
-  NBreadcrumb,
-  NBreadcrumbItem
+  NTag
 } from 'naive-ui'
 import {
   HomeOutline,
@@ -24,7 +23,9 @@ import {
   LogOutOutline,
   PersonOutline,
   MenuOutline,
-  RefreshOutline
+  RefreshOutline,
+  CloseOutline,
+  ChevronDownOutline
 } from '@vicons/ionicons5'
 
 const router = useRouter()
@@ -143,6 +144,82 @@ const handleUserSelect = (key) => {
 const toggleCollapse = () => {
   collapsed.value = !collapsed.value
 }
+
+// 标签导航栏
+const tabList = ref([
+  { path: '/dashboard', title: '主控台', closable: false }
+])
+
+// 路由标题映射
+const routeTitleMap = {
+  '/dashboard': '主控台',
+  '/goods/list': '商品管理',
+  '/goods/category': '分类管理',
+  '/goods/spec': '规格管理',
+  '/goods/coupon': '优惠券管理',
+  '/users/list': '用户管理',
+  '/users/level': '会员等级',
+  '/orders/list': '订单管理',
+  '/orders/comment': '评论管理',
+  '/admin/list': '管理员管理',
+  '/admin/role': '角色管理',
+  '/admin/permission': '权限管理',
+  '/settings/base': '基础设置',
+  '/settings/trade': '交易设置',
+  '/settings/shipping': '物流设置',
+  '/distribution/list': '分销员管理',
+  '/distribution/settings': '分销设置',
+  '/other/gallery': '图库管理',
+  '/other/notice': '公告管理'
+}
+
+// 监听路由变化，添加标签
+watch(() => route.path, (newPath) => {
+  const exists = tabList.value.some(tab => tab.path === newPath)
+  if (!exists && routeTitleMap[newPath]) {
+    tabList.value.push({
+      path: newPath,
+      title: routeTitleMap[newPath],
+      closable: true
+    })
+  }
+}, { immediate: true })
+
+// 点击标签
+const handleTabClick = (path) => {
+  router.push(path)
+}
+
+// 关闭标签
+const handleTabClose = (path, e) => {
+  e.stopPropagation()
+  const index = tabList.value.findIndex(tab => tab.path === path)
+  if (index > -1) {
+    tabList.value.splice(index, 1)
+    // 如果关闭的是当前标签，跳转到前一个标签
+    if (route.path === path) {
+      const newIndex = Math.min(index, tabList.value.length - 1)
+      router.push(tabList.value[newIndex].path)
+    }
+  }
+}
+
+// 标签操作下拉菜单
+const tabMenuOptions = [
+  { label: '关闭其他', key: 'closeOther' },
+  { label: '全部关闭', key: 'closeAll' }
+]
+
+const handleTabMenuSelect = (key) => {
+  if (key === 'closeOther') {
+    // 保留主控台和当前标签
+    tabList.value = tabList.value.filter(tab => !tab.closable || tab.path === route.path)
+  } else if (key === 'closeAll') {
+    // 只保留主控台
+    tabList.value = tabList.value.filter(tab => !tab.closable)
+    router.push('/dashboard')
+  }
+}
 </script>
 
 <template>
@@ -201,6 +278,33 @@ const toggleCollapse = () => {
         </div>
       </n-layout-header>
 
+      <!-- 标签导航栏 -->
+      <div class="tabs-nav">
+        <div class="tabs-list">
+          <div
+            v-for="tab in tabList"
+            :key="tab.path"
+            :class="['tab-item', { active: route.path === tab.path }]"
+            @click="handleTabClick(tab.path)"
+          >
+            <span class="tab-title">{{ tab.title }}</span>
+            <n-icon
+              v-if="tab.closable"
+              size="14"
+              class="tab-close"
+              @click="handleTabClose(tab.path, $event)"
+            >
+              <CloseOutline />
+            </n-icon>
+          </div>
+        </div>
+        <n-dropdown :options="tabMenuOptions" @select="handleTabMenuSelect">
+          <div class="tabs-menu">
+            <n-icon size="16"><ChevronDownOutline /></n-icon>
+          </div>
+        </n-dropdown>
+      </div>
+
       <!-- 内容区域 -->
       <n-layout-content content-style="padding: 24px; background: #f5f7f9; overflow: auto;">
         <router-view />
@@ -247,5 +351,87 @@ const toggleCollapse = () => {
 .header-right {
   display: flex;
   align-items: center;
+}
+
+.tabs-nav {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  padding: 6px 12px;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.tabs-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  overflow-x: auto;
+}
+
+.tabs-nav::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tabs-nav::-webkit-scrollbar-thumb {
+  background: #ddd;
+  border-radius: 2px;
+}
+
+.tab-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #fafafa;
+  border: 1px solid #e8e8e8;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #666;
+  transition: all 0.2s;
+}
+
+.tab-item:hover {
+  color: #1890ff;
+  background: #e6f7ff;
+  border-color: #91d5ff;
+}
+
+.tab-item.active {
+  color: #1890ff;
+  background: #e6f7ff;
+  border-color: #1890ff;
+}
+
+.tab-close {
+  border-radius: 50%;
+  padding: 2px;
+  transition: all 0.2s;
+}
+
+.tab-close:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.tabs-menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  margin-left: 8px;
+  background: #fafafa;
+  border: 1px solid #e8e8e8;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #666;
+  transition: all 0.2s;
+}
+
+.tabs-menu:hover {
+  color: #1890ff;
+  border-color: #1890ff;
 }
 </style>

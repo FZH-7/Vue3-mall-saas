@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NCard,
@@ -18,6 +18,22 @@ const router = useRouter()
 const message = useMessage()
 const formRef = ref(null)
 const loading = ref(false)
+const captchaCode = ref('')
+
+// 生成随机验证码
+const generateCaptcha = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
+  let code = ''
+  for (let i = 0; i < 4; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  captchaCode.value = code
+}
+
+// 页面加载时生成验证码
+onMounted(() => {
+  generateCaptcha()
+})
 
 const formData = reactive({
   username: 'admin',
@@ -46,6 +62,15 @@ const rules = {
 const handleLogin = async () => {
   try {
     await formRef.value?.validate()
+
+    // 验证码校验（不区分大小写）
+    if (formData.captcha.toLowerCase() !== captchaCode.value.toLowerCase()) {
+      message.error('验证码错误')
+      generateCaptcha()
+      formData.captcha = ''
+      return
+    }
+
     loading.value = true
 
     // 模拟登录
@@ -129,8 +154,8 @@ const goRegister = () => {
                     <n-icon :component="ShieldCheckmarkOutline" />
                   </template>
                 </n-input>
-                <div class="captcha-image">
-                  <span class="captcha-text">ZUTE</span>
+                <div class="captcha-image" @click="generateCaptcha" title="点击刷新验证码">
+                  <span class="captcha-text">{{ captchaCode }}</span>
                 </div>
               </div>
             </n-form-item>

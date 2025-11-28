@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NForm,
@@ -22,6 +22,22 @@ const router = useRouter()
 const message = useMessage()
 const formRef = ref(null)
 const loading = ref(false)
+const captchaCode = ref('')
+
+// 生成随机验证码
+const generateCaptcha = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
+  let code = ''
+  for (let i = 0; i < 4; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  captchaCode.value = code
+}
+
+// 页面加载时生成验证码
+onMounted(() => {
+  generateCaptcha()
+})
 
 const formData = reactive({
   username: '',
@@ -77,6 +93,15 @@ const rules = {
 const handleRegister = async () => {
   try {
     await formRef.value?.validate()
+
+    // 验证码校验（不区分大小写）
+    if (formData.captcha.toLowerCase() !== captchaCode.value.toLowerCase()) {
+      message.error('验证码错误')
+      generateCaptcha()
+      formData.captcha = ''
+      return
+    }
+
     loading.value = true
 
     // 模拟注册
@@ -97,12 +122,6 @@ const goLogin = () => {
 
 <template>
   <div class="register-container">
-    <!-- 顶部标题 -->
-    <div class="register-header">
-      <img src="@/assets/logo.svg" alt="logo" class="header-logo" />
-      <h1 class="header-title">Mall Admin 开箱即用</h1>
-      <p class="header-subtitle">前后端框架，简化你的开发时间</p>
-    </div>
 
     <!-- 注册卡片 -->
     <div class="register-content">
@@ -195,8 +214,8 @@ const goLogin = () => {
                     <n-icon :component="ShieldCheckmarkOutline" />
                   </template>
                 </n-input>
-                <div class="captcha-image">
-                  <span class="captcha-text">ABCD</span>
+                <div class="captcha-image" @click="generateCaptcha" title="点击刷新验证码">
+                  <span class="captcha-text">{{ captchaCode }}</span>
                 </div>
               </div>
             </n-form-item>
@@ -229,7 +248,7 @@ const goLogin = () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 40px 20px;
+  padding: 16px 12px;
 }
 
 .register-header {
@@ -261,18 +280,18 @@ const goLogin = () => {
   border-radius: 12px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
   overflow: hidden;
-  max-width: 900px;
+  max-width: 840px;
   width: 100%;
 }
 
 .register-left {
   flex: 1;
   background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-  padding: 40px;
+  padding: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 580px;
+  min-height: 480px;
 }
 
 .register-banner {
@@ -336,7 +355,7 @@ const goLogin = () => {
 
 .register-right {
   flex: 1;
-  padding: 40px;
+  padding: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
