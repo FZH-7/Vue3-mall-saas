@@ -69,16 +69,17 @@ const tableData = ref([])
 const fetchCategories = async () => {
   loading.value = true
   try {
+    // 获取分类及其关联的商品数量
     const { data, error } = await supabase
       .from('categories')
-      .select('*')
+      .select('*, goods(count)')
       .order('sort', { ascending: true })
 
     if (error) throw error
 
     tableData.value = data.map(item => ({
       ...item,
-      goodsCount: 0,
+      goodsCount: item.goods?.[0]?.count || 0,
       createTime: new Date(item.created_at).toLocaleString()
     }))
     pagination.itemCount = data.length

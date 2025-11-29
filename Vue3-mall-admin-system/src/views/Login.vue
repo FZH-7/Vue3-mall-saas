@@ -1,20 +1,19 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import {
-  NCard,
   NForm,
   NFormItem,
   NInput,
   NButton,
   NIcon,
-  NSpace,
-  NDivider,
   useMessage
 } from 'naive-ui'
 import { PersonOutline, LockClosedOutline, ShieldCheckmarkOutline } from '@vicons/ionicons5'
+import { supabase } from '@/lib/supabase'
 
 const router = useRouter()
+const route = useRoute()
 const message = useMessage()
 const formRef = ref(null)
 const loading = ref(false)
@@ -73,20 +72,51 @@ const handleLogin = async () => {
 
     loading.value = true
 
-    // 模拟登录
-    setTimeout(() => {
+    // 从数据库验证用户
+    const { data, error } = await supabase
+      .from('admins')
+      .select('*')
+      .eq('username', formData.username)
+      .eq('password', formData.password)
+      .single()
+
+    if (error || !data) {
       loading.value = false
-      message.success('登录成功')
-      router.push('/dashboard')
-    }, 1000)
+      message.error('用户名或密码错误')
+      generateCaptcha()
+      formData.captcha = ''
+      return
+    }
+
+    if (!data.status) {
+      loading.value = false
+      message.error('该账号已被禁用')
+      return
+    }
+
+    // 保存用户信息到 localStorage
+    localStorage.setItem('adminUser', JSON.stringify({
+      id: data.id,
+      username: data.username,
+      nickname: data.nickname,
+      avatar: data.avatar,
+      role_id: data.role_id
+    }))
+
+    // 更新最后登录时间
+    await supabase.from('admins').update({ last_login: new Date().toISOString() }).eq('id', data.id)
+
+    loading.value = false
+    message.success('登录成功')
+    // 跳转到原来想访问的页面，或默认跳转到首页
+    const redirect = route.query.redirect || '/dashboard'
+    router.push(redirect)
   } catch (error) {
-    console.log('验证失败', error)
+    loading.value = false
+    message.error('登录失败: ' + error.message)
   }
 }
 
-const goRegister = () => {
-  router.push('/register')
-}
 </script>
 
 <template>
@@ -172,9 +202,6 @@ const goRegister = () => {
             </n-form-item>
           </n-form>
 
-          <n-divider>或</n-divider>
-
-          <n-button block @click="goRegister">注册</n-button>
         </div>
       </div>
     </div>

@@ -94,15 +94,18 @@ const tableData = ref([])
 const fetchOrders = async () => {
   loading.value = true
   try {
+    // 获取订单及关联的用户和订单商品明细
     const { data, error } = await supabase
       .from('orders')
-      .select('*, users(nickname)')
+      .select('*, users(nickname), order_items(goods_name, quantity, price)')
       .order('id', { ascending: false })
     if (error) throw error
     tableData.value = data.map(item => ({
       ...item,
       orderNo: item.order_no,
-      goods: [{ name: '商品', quantity: 1 }],
+      goods: item.order_items?.length > 0
+        ? item.order_items.map(oi => ({ name: oi.goods_name, quantity: oi.quantity, price: oi.price }))
+        : [{ name: '暂无商品', quantity: 0 }],
       buyer: item.users?.nickname || '用户',
       totalAmount: Number(item.total_amount),
       payAmount: Number(item.pay_amount),
@@ -131,7 +134,7 @@ const pagination = reactive({
 const handleSearch = async () => {
   loading.value = true
   try {
-    let query = supabase.from('orders').select('*, users(nickname)')
+    let query = supabase.from('orders').select('*, users(nickname), order_items(goods_name, quantity, price)')
     if (searchForm.orderNo) {
       query = query.ilike('order_no', `%${searchForm.orderNo}%`)
     }
@@ -143,7 +146,9 @@ const handleSearch = async () => {
     tableData.value = data.map(item => ({
       ...item,
       orderNo: item.order_no,
-      goods: [{ name: '商品', quantity: 1 }],
+      goods: item.order_items?.length > 0
+        ? item.order_items.map(oi => ({ name: oi.goods_name, quantity: oi.quantity, price: oi.price }))
+        : [{ name: '暂无商品', quantity: 0 }],
       buyer: item.users?.nickname || '用户',
       totalAmount: Number(item.total_amount),
       payAmount: Number(item.pay_amount),

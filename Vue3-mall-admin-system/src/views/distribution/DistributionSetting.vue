@@ -57,18 +57,26 @@ const settlementTypeOptions = [
   { label: '订单支付后', value: 'paid' }
 ]
 
+const SETTING_PREFIX = 'distribution:'
+
 const fetchSettings = async () => {
   loading.value = true
   try {
-    const { data, error } = await supabase.from('system_settings').select('*').eq('group', 'distribution')
+    // 使用 key 前缀过滤分销设置
+    const { data, error } = await supabase
+      .from('system_settings')
+      .select('*')
+      .like('key', `${SETTING_PREFIX}%`)
     if (error) throw error
     data.forEach(item => {
-      if (formData.hasOwnProperty(item.key)) {
+      const key = item.key.replace(SETTING_PREFIX, '')
+      if (formData.hasOwnProperty(key)) {
         const val = item.value
-        if (val === 'true') formData[item.key] = true
-        else if (val === 'false') formData[item.key] = false
-        else if (!isNaN(Number(val))) formData[item.key] = Number(val)
-        else formData[item.key] = val
+        // value 是 jsonb 类型，直接使用
+        if (typeof val === 'boolean') formData[key] = val
+        else if (typeof val === 'number') formData[key] = val
+        else if (typeof val === 'string') formData[key] = val
+        else formData[key] = val
       }
     })
   } catch (error) {
@@ -84,7 +92,12 @@ const handleSubmit = async () => {
   loading.value = true
   try {
     for (const [key, value] of Object.entries(formData)) {
-      await supabase.from('system_settings').upsert({ key, value: String(value), group: 'distribution' }, { onConflict: 'key' })
+      const settingKey = `${SETTING_PREFIX}${key}`
+      // value 是 jsonb 类型，直接存储原始值
+      await supabase.from('system_settings').upsert(
+        { key: settingKey, value: value, description: `分销设置 - ${key}` },
+        { onConflict: 'key' }
+      )
     }
     message.success('保存成功')
   } catch (error) {

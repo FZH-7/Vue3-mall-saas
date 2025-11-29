@@ -88,9 +88,10 @@ const tableData = ref([])
 const fetchLevels = async () => {
   loading.value = true
   try {
+    // 获取会员等级及其关联的用户数量
     const { data, error } = await supabase
       .from('member_levels')
-      .select('*')
+      .select('*, users(count)')
       .order('sort', { ascending: true })
     if (error) throw error
     tableData.value = data.map((item, index) => ({
@@ -99,7 +100,7 @@ const fetchLevels = async () => {
       discount: Math.round(item.discount * 100),
       minPoints: item.min_points,
       description: item.benefits,
-      userCount: 0
+      userCount: item.users?.[0]?.count || 0
     }))
     pagination.itemCount = data.length
   } catch (error) {

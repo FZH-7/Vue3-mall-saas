@@ -43,9 +43,27 @@ const formData = reactive({
   name: '',
   price: 0,
   stock: 0,
-  category: '',
+  category_id: null,
   status: 1
 })
+
+// 分类选项
+const categoryOptions = ref([])
+
+// 获取分类列表
+const fetchCategories = async () => {
+  try {
+    const { data, error } = await supabase
+      .from('categories')
+      .select('id, name')
+      .eq('status', true)
+      .order('sort', { ascending: true })
+    if (error) throw error
+    categoryOptions.value = data.map(item => ({ label: item.name, value: item.id }))
+  } catch (error) {
+    console.error('获取分类失败:', error)
+  }
+}
 
 const columns = [
   { title: 'ID', key: 'id', width: 80 },
@@ -116,6 +134,7 @@ const fetchGoods = async () => {
 
 onMounted(() => {
   fetchGoods()
+  fetchCategories()
 })
 
 const pagination = reactive({
@@ -157,13 +176,20 @@ const handleSearch = async () => {
 
 const handleAdd = () => {
   modalTitle.value = '添加商品'
-  Object.assign(formData, { id: null, name: '', price: 0, stock: 0, category: '', status: 1 })
+  Object.assign(formData, { id: null, name: '', price: 0, stock: 0, category_id: null, status: 1 })
   showModal.value = true
 }
 
 const handleEdit = (row) => {
   modalTitle.value = '编辑商品'
-  Object.assign(formData, row)
+  Object.assign(formData, {
+    id: row.id,
+    name: row.name,
+    price: row.price,
+    stock: row.stock,
+    category_id: row.category_id,
+    status: row.status
+  })
   showModal.value = true
 }
 
@@ -187,6 +213,7 @@ const handleSubmit = async () => {
           name: formData.name,
           price: formData.price,
           stock: formData.stock,
+          category_id: formData.category_id,
           status: formData.status
         })
         .eq('id', formData.id)
@@ -199,6 +226,7 @@ const handleSubmit = async () => {
           name: formData.name,
           price: formData.price,
           stock: formData.stock,
+          category_id: formData.category_id,
           cover: 'https://picsum.photos/400/400',
           status: formData.status
         })
@@ -245,8 +273,8 @@ const handleSubmit = async () => {
         <n-form-item label="商品名称" path="name">
           <n-input v-model:value="formData.name" placeholder="请输入商品名称" />
         </n-form-item>
-        <n-form-item label="分类" path="category">
-          <n-input v-model:value="formData.category" placeholder="请输入分类" />
+        <n-form-item label="分类" path="category_id">
+          <n-select v-model:value="formData.category_id" :options="categoryOptions" placeholder="请选择分类" clearable />
         </n-form-item>
         <n-form-item label="价格" path="price">
           <n-input-number v-model:value="formData.price" :min="0" :precision="2" style="width: 100%" />

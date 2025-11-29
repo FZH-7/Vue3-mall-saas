@@ -51,18 +51,24 @@ const invoiceTypeOptions = [
   { label: '增值税专用发票', value: 'vat' }
 ]
 
+const SETTING_PREFIX = 'trade:'
+
 const fetchSettings = async () => {
   loading.value = true
   try {
-    const { data, error } = await supabase.from('system_settings').select('*').eq('group', 'trade')
+    const { data, error } = await supabase
+      .from('system_settings')
+      .select('*')
+      .like('key', `${SETTING_PREFIX}%`)
     if (error) throw error
     data.forEach(item => {
-      if (formData.hasOwnProperty(item.key)) {
+      const key = item.key.replace(SETTING_PREFIX, '')
+      if (formData.hasOwnProperty(key)) {
         const val = item.value
-        if (val === 'true') formData[item.key] = true
-        else if (val === 'false') formData[item.key] = false
-        else if (!isNaN(Number(val))) formData[item.key] = Number(val)
-        else formData[item.key] = val
+        if (typeof val === 'boolean') formData[key] = val
+        else if (typeof val === 'number') formData[key] = val
+        else if (typeof val === 'string') formData[key] = val
+        else formData[key] = val
       }
     })
   } catch (error) {
@@ -78,7 +84,11 @@ const handleSubmit = async () => {
   loading.value = true
   try {
     for (const [key, value] of Object.entries(formData)) {
-      await supabase.from('system_settings').upsert({ key, value: String(value), group: 'trade' }, { onConflict: 'key' })
+      const settingKey = `${SETTING_PREFIX}${key}`
+      await supabase.from('system_settings').upsert(
+        { key: settingKey, value: value, description: `交易设置 - ${key}` },
+        { onConflict: 'key' }
+      )
     }
     message.success('保存成功')
   } catch (error) {

@@ -34,12 +34,27 @@ const statusOptions = [
   { label: '禁用', value: 0 }
 ]
 
-const levelOptions = [
-  { label: '全部', value: null },
-  { label: '普通会员', value: 1 },
-  { label: '黄金会员', value: 2 },
-  { label: '钻石会员', value: 3 }
-]
+const levelOptions = ref([
+  { label: '全部', value: null }
+])
+
+// 获取会员等级列表
+const fetchLevels = async () => {
+  try {
+    const { data, error } = await supabase
+      .from('member_levels')
+      .select('id, name')
+      .eq('status', true)
+      .order('sort', { ascending: true })
+    if (error) throw error
+    levelOptions.value = [
+      { label: '全部', value: null },
+      ...data.map(item => ({ label: item.name, value: item.id }))
+    ]
+  } catch (error) {
+    console.error('获取会员等级失败:', error)
+  }
+}
 
 const showModal = ref(false)
 const modalTitle = ref('编辑用户')
@@ -116,20 +131,24 @@ const tableData = ref([])
 const fetchUsers = async () => {
   loading.value = true
   try {
+    // 获取用户及其会员等级和订单统计
     const { data, error } = await supabase
       .from('users')
-      .select('*, member_levels(name)')
+      .select('*, member_levels(name), orders(id, total_amount, status)')
       .order('id', { ascending: false })
     if (error) throw error
-    tableData.value = data.map(item => ({
-      ...item,
-      level: item.level_id,
-      levelName: item.member_levels?.name || '普通会员',
-      totalSpent: 0,
-      orderCount: 0,
-      status: item.status ? 1 : 0,
-      createTime: new Date(item.created_at).toLocaleString()
-    }))
+    tableData.value = data.map(item => {
+      const paidOrders = item.orders?.filter(o => o.status >= 1) || []
+      return {
+        ...item,
+        level: item.level_id,
+        levelName: item.member_levels?.name || '普通会员',
+        totalSpent: paidOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0),
+        orderCount: item.orders?.length || 0,
+        status: item.status ? 1 : 0,
+        createTime: new Date(item.created_at).toLocaleString()
+      }
+    })
     pagination.itemCount = data.length
   } catch (error) {
     message.error('获取用户失败: ' + error.message)
@@ -138,7 +157,10 @@ const fetchUsers = async () => {
   }
 }
 
-onMounted(() => fetchUsers())
+onMounted(() => {
+  fetchUsers()
+  fetchLevels()
+})
 
 const pagination = reactive({
   page: 1,
@@ -151,7 +173,7 @@ const pagination = reactive({
 const handleSearch = async () => {
   loading.value = true
   try {
-    let query = supabase.from('users').select('*, member_levels(name)')
+    let query = supabase.from('users').select('*, member_levels(name), orders(id, total_amount, status)')
     if (searchForm.keyword) {
       query = query.or(`nickname.ilike.%${searchForm.keyword}%,phone.ilike.%${searchForm.keyword}%`)
     }
@@ -163,15 +185,18 @@ const handleSearch = async () => {
     }
     const { data, error } = await query.order('id', { ascending: false })
     if (error) throw error
-    tableData.value = data.map(item => ({
-      ...item,
-      level: item.level_id,
-      levelName: item.member_levels?.name || '普通会员',
-      totalSpent: 0,
-      orderCount: 0,
-      status: item.status ? 1 : 0,
-      createTime: new Date(item.created_at).toLocaleString()
-    }))
+    tableData.value = data.map(item => {
+      const paidOrders = item.orders?.filter(o => o.status >= 1) || []
+      return {
+        ...item,
+        level: item.level_id,
+        levelName: item.member_levels?.name || '普通会员',
+        totalSpent: paidOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0),
+        orderCount: item.orders?.length || 0,
+        status: item.status ? 1 : 0,
+        createTime: new Date(item.created_at).toLocaleString()
+      }
+    })
   } catch (error) {
     message.error('搜索失败: ' + error.message)
   } finally {
@@ -234,7 +259,7 @@ const handleSubmit = async () => {
         <n-space>
           <n-input v-model:value="searchForm.keyword" placeholder="用户名/手机号" clearable style="width: 180px" />
           <n-select v-model:value="searchForm.status" :options="statusOptions" placeholder="状态" style="width: 120px" />
-          <n-select v-model:value="searchForm.level" :options="levelOptions" placeholder="会员等级" style="width: 120px" />
+          <n-select v-model:value="searchForm.level" :options="levelOptions" placeholder="会员等级" style="width: 140px" />
           <n-button type="primary" @click="handleSearch">搜索</n-button>
           <n-button @click="searchForm.keyword = ''; searchForm.status = null; searchForm.level = null">重置</n-button>
         </n-space>
@@ -262,7 +287,7 @@ const handleSubmit = async () => {
           <n-input v-model:value="formData.phone" placeholder="请输入手机号" />
         </n-form-item>
         <n-form-item label="会员等级" path="level">
-          <n-select v-model:value="formData.level" :options="levelOptions.slice(1)" />
+          <n-select v-model:value="formData.level" :options="levelOptions.slice(1)" placeholder="请选择会员等级" />
         </n-form-item>
         <n-form-item label="余额" path="balance">
           <n-input-number v-model:value="formData.balance" :min="0" :precision="2" style="width: 100%">

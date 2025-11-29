@@ -1,5 +1,5 @@
 <script setup>
-import { h, ref, computed, watch } from 'vue'
+import { h, ref, computed, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   NLayout,
@@ -31,6 +31,25 @@ import {
 const router = useRouter()
 const route = useRoute()
 const collapsed = ref(false)
+
+// 当前登录用户信息
+const currentUser = ref({
+  username: 'admin',
+  nickname: '管理员',
+  avatar: 'https://07akioni.oss-cn-beijing.aliyuncs.com/07akioni.jpeg'
+})
+
+onMounted(() => {
+  const userStr = localStorage.getItem('adminUser')
+  if (userStr) {
+    const user = JSON.parse(userStr)
+    currentUser.value = {
+      username: user.username,
+      nickname: user.nickname || user.username,
+      avatar: user.avatar || 'https://07akioni.oss-cn-beijing.aliyuncs.com/07akioni.jpeg'
+    }
+  }
+})
 
 const renderIcon = (icon) => {
   return () => h(NIcon, null, { default: () => h(icon) })
@@ -137,7 +156,10 @@ const handleMenuUpdate = (key) => {
 
 const handleUserSelect = (key) => {
   if (key === 'logout') {
+    localStorage.removeItem('adminUser')
     router.push('/login')
+  } else if (key === 'profile') {
+    router.push('/profile')
   }
 }
 
@@ -170,7 +192,8 @@ const routeTitleMap = {
   '/distribution/list': '分销员管理',
   '/distribution/settings': '分销设置',
   '/other/gallery': '图库管理',
-  '/other/notice': '公告管理'
+  '/other/notice': '公告管理',
+  '/profile': '个人中心'
 }
 
 // 监听路由变化，添加标签
@@ -237,11 +260,7 @@ const handleTabMenuSelect = (key) => {
       :native-scrollbar="false"
       style="background: #001529"
     >
-      <!-- Logo -->
-      <div class="logo">
-        <img src="@/assets/logo.svg" alt="logo" class="logo-img" />
-        <span v-if="!collapsed" class="logo-text">帝莎编程</span>
-      </div>
+
       <!-- 菜单 -->
       <n-menu
         :collapsed="collapsed"
@@ -257,21 +276,21 @@ const handleTabMenuSelect = (key) => {
 
     <n-layout>
       <!-- 顶部导航 -->
-      <n-layout-header bordered style="height: 60px; padding: 0 24px; background: #1890ff">
+      <n-layout-header bordered style="height: 60px; padding: 0 24px; background: #fff">
         <div class="header-content">
           <div class="header-left">
-            <n-icon size="20" color="#fff" style="cursor: pointer" @click="toggleCollapse">
+            <n-icon size="20" color="#333" style="cursor: pointer" @click="toggleCollapse">
               <MenuOutline />
             </n-icon>
-            <n-icon size="20" color="#fff" style="cursor: pointer; margin-left: 16px">
+            <n-icon size="20" color="#333" style="cursor: pointer; margin-left: 16px">
               <RefreshOutline />
             </n-icon>
           </div>
           <div class="header-right">
             <n-dropdown :options="userOptions" @select="handleUserSelect">
               <n-space align="center" style="cursor: pointer">
-                <n-avatar round size="small" src="https://07akioni.oss-cn-beijing.aliyuncs.com/07akioni.jpeg" />
-                <span style="color: #fff">admin</span>
+                <n-avatar round size="small" :src="currentUser.avatar" />
+                <span style="color: #333">{{ currentUser.nickname }}</span>
               </n-space>
             </n-dropdown>
           </div>
@@ -314,28 +333,6 @@ const handleTabMenuSelect = (key) => {
 </template>
 
 <style scoped>
-.logo {
-  height: 60px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 16px;
-  background: #002140;
-}
-
-.logo-img {
-  width: 32px;
-  height: 32px;
-}
-
-.logo-text {
-  margin-left: 12px;
-  font-size: 18px;
-  font-weight: 600;
-  color: #fff;
-  white-space: nowrap;
-}
-
 .header-content {
   height: 100%;
   display: flex;

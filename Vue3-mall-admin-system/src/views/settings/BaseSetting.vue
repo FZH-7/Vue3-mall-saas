@@ -39,14 +39,20 @@ const formData = reactive({
   enableShare: true
 })
 
+const SETTING_PREFIX = 'base:'
+
 const fetchSettings = async () => {
   loading.value = true
   try {
-    const { data, error } = await supabase.from('system_settings').select('*')
+    const { data, error } = await supabase
+      .from('system_settings')
+      .select('*')
+      .like('key', `${SETTING_PREFIX}%`)
     if (error) throw error
     data.forEach(item => {
-      if (formData.hasOwnProperty(item.key)) {
-        formData[item.key] = item.value
+      const key = item.key.replace(SETTING_PREFIX, '')
+      if (formData.hasOwnProperty(key)) {
+        formData[key] = item.value
       }
     })
   } catch (error) {
@@ -62,7 +68,11 @@ const handleSubmit = async () => {
   loading.value = true
   try {
     for (const [key, value] of Object.entries(formData)) {
-      await supabase.from('system_settings').upsert({ key, value: String(value), group: 'base' }, { onConflict: 'key' })
+      const settingKey = `${SETTING_PREFIX}${key}`
+      await supabase.from('system_settings').upsert(
+        { key: settingKey, value: value, description: `基础设置 - ${key}` },
+        { onConflict: 'key' }
+      )
     }
     message.success('保存成功')
   } catch (error) {
