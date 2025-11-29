@@ -187,7 +187,7 @@ const handleSubmit = async () => {
           name: formData.name,
           price: formData.price,
           stock: formData.stock,
-          status: formData.status === 1
+          status: formData.status
         })
         .eq('id', formData.id)
       if (error) throw error
@@ -200,7 +200,7 @@ const handleSubmit = async () => {
           price: formData.price,
           stock: formData.stock,
           cover: 'https://picsum.photos/400/400',
-          status: formData.status === 1
+          status: formData.status
         })
       if (error) throw error
       message.success('添加成功')
