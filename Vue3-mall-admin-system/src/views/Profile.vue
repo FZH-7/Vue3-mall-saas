@@ -18,9 +18,18 @@ import {
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
+import { useUserStore } from '@/stores/user'
+
+defineOptions({
+  name: 'UserProfilePage'
+})
 
 const message = useMessage()
-const loading = ref(false)
+const userStore = useUserStore()
+const pageLoading = ref(false)    // 页面初始加载
+const saveLoading = ref(false)    // 保存基本信息
+const avatarLoading = ref(false)  // 上传头像
+const passwordLoading = ref(false) // 修改密码
 const editing = ref(false)
 
 // 角色映射
@@ -54,15 +63,14 @@ const passwordForm = reactive({
 })
 
 const fetchAdminInfo = async () => {
-  loading.value = true
+  pageLoading.value = true
   try {
-    // 从 localStorage 获取当前用户 ID
-    const userStr = localStorage.getItem('adminUser')
-    if (!userStr) {
+    // 从 Pinia Store 获取当前用户 ID
+    if (!userStore.user) {
       message.error('请先登录')
       return
     }
-    const user = JSON.parse(userStr)
+    const user = userStore.user
 
     // 从数据库获取完整信息
     const { data, error } = await supabase.from('admins').select('*, roles(name)').eq('id', user.id).single()
@@ -88,7 +96,7 @@ const fetchAdminInfo = async () => {
   } catch (error) {
     message.error('获取信息失败: ' + error.message)
   } finally {
-    loading.value = false
+    pageLoading.value = false
   }
 }
 
@@ -108,7 +116,7 @@ const handleCancel = () => {
 }
 
 const handleSave = async () => {
-  loading.value = true
+  saveLoading.value = true
   try {
     // 更新数据库
     const { error } = await supabase.from('admins').update({
@@ -126,20 +134,73 @@ const handleSave = async () => {
       phone: formData.phone
     })
 
-    // 更新 localStorage
-    const userStr = localStorage.getItem('adminUser')
-    if (userStr) {
-      const user = JSON.parse(userStr)
-      user.nickname = formData.nickname
-      localStorage.setItem('adminUser', JSON.stringify(user))
-    }
+    // 更新 Pinia Store
+    userStore.updateUser({ nickname: formData.nickname })
 
     editing.value = false
     message.success('保存成功')
   } catch (error) {
     message.error('保存失败: ' + error.message)
   } finally {
-    loading.value = false
+    saveLoading.value = false
+  }
+}
+
+// 上传头像
+const handleAvatarUpload = async ({ file }) => {
+  const uploadFile = file.file
+  if (!uploadFile) return
+
+  // 验证文件类型
+  const validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+  if (!validTypes.includes(uploadFile.type)) {
+    message.error('请上传图片文件（jpg/png/gif/webp）')
+    return
+  }
+
+  // 验证文件大小（最大 2MB）
+  if (uploadFile.size > 2 * 1024 * 1024) {
+    message.error('图片大小不能超过 2MB')
+    return
+  }
+
+  avatarLoading.value = true
+  try {
+    // 生成唯一文件名（使用固定格式以便覆盖）
+    const fileExt = uploadFile.name.split('.').pop()
+    const fileName = `avatar_${adminInfo.id}.${fileExt}`
+
+    // 上传到 Supabase Storage
+    const { error: uploadError } = await supabase.storage
+      .from('avatars')
+      .upload(fileName, uploadFile, { upsert: true })
+
+    if (uploadError) throw uploadError
+
+    // 获取公开 URL (添加时间戳防止浏览器缓存)
+    const { data: urlData } = supabase.storage
+      .from('avatars')
+      .getPublicUrl(fileName)
+
+    const avatarUrl = `${urlData.publicUrl}?t=${Date.now()}`
+
+    // 更新数据库
+    const { error: updateError } = await supabase
+      .from('admins')
+      .update({ avatar: avatarUrl })
+      .eq('id', adminInfo.id)
+
+    if (updateError) throw updateError
+
+    // 更新本地状态
+    adminInfo.avatar = avatarUrl
+    userStore.updateUser({ avatar: avatarUrl })
+
+    message.success('头像更新成功')
+  } catch (error) {
+    message.error('头像上传失败: ' + error.message)
+  } finally {
+    avatarLoading.value = false
   }
 }
 
@@ -157,7 +218,7 @@ const handleChangePassword = async () => {
     return
   }
 
-  loading.value = true
+  passwordLoading.value = true
   try {
     // 验证旧密码
     const { data: checkData, error: checkError } = await supabase
@@ -169,7 +230,7 @@ const handleChangePassword = async () => {
 
     if (checkError || !checkData) {
       message.error('当前密码错误')
-      loading.value = false
+      passwordLoading.value = false
       return
     }
 
@@ -187,7 +248,7 @@ const handleChangePassword = async () => {
   } catch (error) {
     message.error('密码修改失败: ' + error.message)
   } finally {
-    loading.value = false
+    passwordLoading.value = false
   }
 }
 </script>
@@ -198,11 +259,17 @@ const handleChangePassword = async () => {
       <!-- 左侧个人信息卡片 -->
       <n-grid-item :span="8">
         <n-card title="个人信息">
+          <n-spin :show="pageLoading || avatarLoading">
           <div class="profile-card">
             <div class="avatar-section">
               <n-avatar :src="adminInfo.avatar" :size="100" round />
-              <n-upload action="#" :show-file-list="false" style="margin-top: 12px">
-                <n-button size="small">更换头像</n-button>
+              <n-upload
+                :custom-request="handleAvatarUpload"
+                :show-file-list="false"
+                accept="image/*"
+                style="margin-top: 12px"
+              >
+                <n-button size="small" :loading="avatarLoading">更换头像</n-button>
               </n-upload>
             </div>
             <div class="info-section">
@@ -220,6 +287,7 @@ const handleChangePassword = async () => {
             <n-descriptions-item label="创建时间">{{ adminInfo.createTime }}</n-descriptions-item>
             <n-descriptions-item label="最后登录">{{ adminInfo.lastLoginTime }}</n-descriptions-item>
           </n-descriptions>
+          </n-spin>
         </n-card>
 
       </n-grid-item>
@@ -232,7 +300,7 @@ const handleChangePassword = async () => {
             <n-button v-if="!editing" type="primary" size="small" @click="handleEdit">编辑</n-button>
           </template>
 
-          <n-spin :show="loading">
+          <n-spin :show="pageLoading || saveLoading">
             <n-form label-placement="left" label-width="80px" style="max-width: 500px">
               <n-form-item label="昵称">
                 <n-input v-model:value="formData.nickname" :disabled="!editing" placeholder="请输入昵称" />
@@ -245,7 +313,7 @@ const handleChangePassword = async () => {
               </n-form-item>
               <n-form-item v-if="editing">
                 <n-space>
-                  <n-button type="primary" @click="handleSave">保存</n-button>
+                  <n-button type="primary" :loading="saveLoading" @click="handleSave">保存</n-button>
                   <n-button @click="handleCancel">取消</n-button>
                 </n-space>
               </n-form-item>
@@ -255,6 +323,7 @@ const handleChangePassword = async () => {
 
         <!-- 修改密码 -->
         <n-card title="修改密码" style="margin-top: 16px">
+          <n-spin :show="passwordLoading">
           <n-form label-placement="left" label-width="100px" style="max-width: 500px">
             <n-form-item label="当前密码">
               <n-input v-model:value="passwordForm.oldPassword" type="password" show-password-on="click" placeholder="请输入当前密码" />
@@ -266,9 +335,10 @@ const handleChangePassword = async () => {
               <n-input v-model:value="passwordForm.confirmPassword" type="password" show-password-on="click" placeholder="请再次输入新密码" />
             </n-form-item>
             <n-form-item>
-              <n-button type="primary" @click="handleChangePassword">修改密码</n-button>
+              <n-button type="primary" :loading="passwordLoading" @click="handleChangePassword">修改密码</n-button>
             </n-form-item>
           </n-form>
+          </n-spin>
         </n-card>
       </n-grid-item>
     </n-grid>

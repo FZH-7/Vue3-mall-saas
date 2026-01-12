@@ -1,6 +1,7 @@
 <script setup>
-import { h, ref, computed, watch, onMounted } from 'vue'
+import { h, ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { useUserStore } from '@/stores/user'
 import {
   NLayout,
   NLayoutSider,
@@ -30,26 +31,15 @@ import {
 
 const router = useRouter()
 const route = useRoute()
+const userStore = useUserStore()
 const collapsed = ref(false)
 
-// 当前登录用户信息
-const currentUser = ref({
-  username: 'admin',
-  nickname: '管理员',
-  avatar: 'https://07akioni.oss-cn-beijing.aliyuncs.com/07akioni.jpeg'
-})
-
-onMounted(() => {
-  const userStr = localStorage.getItem('adminUser')
-  if (userStr) {
-    const user = JSON.parse(userStr)
-    currentUser.value = {
-      username: user.username,
-      nickname: user.nickname || user.username,
-      avatar: user.avatar || 'https://07akioni.oss-cn-beijing.aliyuncs.com/07akioni.jpeg'
-    }
-  }
-})
+// 当前登录用户信息（从 Pinia Store 获取）
+const currentUser = computed(() => ({
+  username: userStore.user?.username || 'admin',
+  nickname: userStore.user?.nickname || userStore.user?.username || '管理员',
+  avatar: userStore.user?.avatar || 'https://07akioni.oss-cn-beijing.aliyuncs.com/07akioni.jpeg'
+}))
 
 const renderIcon = (icon) => {
   return () => h(NIcon, null, { default: () => h(icon) })
@@ -156,7 +146,7 @@ const handleMenuUpdate = (key) => {
 
 const handleUserSelect = (key) => {
   if (key === 'logout') {
-    localStorage.removeItem('adminUser')
+    userStore.logout()
     router.push('/login')
   } else if (key === 'profile') {
     router.push('/profile')

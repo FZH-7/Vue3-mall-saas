@@ -2,21 +2,16 @@
 import { ref, reactive, h, onMounted } from 'vue'
 import {
   NCard,
-  NDataTable,
   NButton,
   NSpace,
-  NInput,
-  NSelect,
   NTag,
   NModal,
   NDescriptions,
   NDescriptionsItem,
-  NTimeline,
-  NTimelineItem,
-  NSpin,
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
+import { SearchBar, DataTable } from '@/components/common'
 
 const message = useMessage()
 const loading = ref(false)
@@ -200,25 +195,25 @@ const getStatusText = (status) => {
   <div class="order-list">
     <n-card title="订单管理">
       <!-- 搜索栏 -->
-      <div class="search-bar">
-        <n-space>
-          <n-input v-model:value="searchForm.orderNo" placeholder="订单号" clearable style="width: 200px" />
-          <n-select v-model:value="searchForm.status" :options="statusOptions" placeholder="订单状态" style="width: 120px" />
-          <n-button type="primary" @click="handleSearch">搜索</n-button>
-          <n-button @click="searchForm.orderNo = ''; searchForm.status = null">重置</n-button>
-        </n-space>
-      </div>
+      <SearchBar
+        v-model:keyword="searchForm.orderNo"
+        keyword-placeholder="订单号"
+        :filters="[
+          { key: 'status', value: searchForm.status, options: statusOptions, placeholder: '订单状态' }
+        ]"
+        :show-add-button="false"
+        @search="handleSearch"
+        @reset="searchForm.orderNo = ''; searchForm.status = null"
+        @update:filters="({ key, value }) => searchForm[key] = value"
+      />
 
       <!-- 表格 -->
-      <n-spin :show="loading">
-        <n-data-table
-          :columns="columns"
-          :data="tableData"
-          :pagination="pagination"
-          :bordered="false"
-          striped
-        />
-      </n-spin>
+      <DataTable
+        :columns="columns"
+        :data="tableData"
+        :loading="loading"
+        :pagination="pagination"
+      />
     </n-card>
 
     <!-- 订单详情弹窗 -->

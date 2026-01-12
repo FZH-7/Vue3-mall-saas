@@ -1,4 +1,8 @@
 <script setup>
+defineOptions({
+  name: 'LoginView'
+})
+
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
@@ -11,10 +15,12 @@ import {
 } from 'naive-ui'
 import { PersonOutline, LockClosedOutline, ShieldCheckmarkOutline } from '@vicons/ionicons5'
 import { supabase } from '@/lib/supabase'
+import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const route = useRoute()
 const message = useMessage()
+const userStore = useUserStore()
 const formRef = ref(null)
 const loading = ref(false)
 const captchaCode = ref('')
@@ -94,14 +100,14 @@ const handleLogin = async () => {
       return
     }
 
-    // 保存用户信息到 localStorage
-    localStorage.setItem('adminUser', JSON.stringify({
+    // 保存用户信息到 Pinia Store（自动持久化）
+    userStore.setUser({
       id: data.id,
       username: data.username,
       nickname: data.nickname,
       avatar: data.avatar,
       role_id: data.role_id
-    }))
+    })
 
     // 更新最后登录时间
     await supabase.from('admins').update({ last_login: new Date().toISOString() }).eq('id', data.id)
@@ -121,12 +127,7 @@ const handleLogin = async () => {
 
 <template>
   <div class="login-container">
-    <!-- 顶部标题 -->
-    <div class="login-header">
-      <img src="@/assets/logo.svg" alt="logo" class="header-logo" />
-      <h1 class="header-title">Mall Admin 开箱即用</h1>
-      <p class="header-subtitle">前后端框架，简化你的开发时间</p>
-    </div>
+
 
     <!-- 登录卡片 -->
     <div class="login-content">
@@ -215,6 +216,7 @@ const handleLogin = async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   padding: 40px 20px;
 }
 

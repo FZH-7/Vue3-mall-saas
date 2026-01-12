@@ -9,7 +9,6 @@ import {
   NSelect,
   NAvatar,
   NTag,
-  NPopconfirm,
   NModal,
   NDescriptions,
   NDescriptionsItem,

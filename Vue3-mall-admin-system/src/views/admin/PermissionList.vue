@@ -15,22 +15,9 @@ import {
   NSwitch,
   NSelect,
   NIcon,
-  NSpin,
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
-import {
-  HomeOutline,
-  GridOutline,
-  PeopleOutline,
-  ReceiptOutline,
-  PersonOutline,
-  SettingsOutline,
-  AddOutline,
-  CreateOutline,
-  TrashOutline,
-  EyeOutline
-} from '@vicons/ionicons5'
 
 const message = useMessage()
 const loading = ref(false)

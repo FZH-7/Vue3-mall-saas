@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
   NCard,
   NButton,
@@ -19,15 +19,16 @@ import {
   NTooltip,
   NPagination,
   NSelect,
-  useMessage
+  useMessage,
+  useDialog
 } from 'naive-ui'
 import {
   CloudUploadOutline,
   FolderOutline,
   TrashOutline,
   CopyOutline,
-  CheckmarkCircleOutline,
-  RefreshOutline
+  RefreshOutline,
+  MoveOutline
 } from '@vicons/ionicons5'
 import { supabase } from '@/lib/supabase'
 
@@ -42,24 +43,27 @@ const currentFolder = ref('all')
 const uploadFolder = ref('other')
 
 // 文件夹配置
-const folderOptions = [
+// 文件夹配置
+const folderOptions = ref([
+  { key: '', name: '未分类' },
   { key: 'goods', name: '商品图片' },
-  { key: 'banner', name: '轮播图' },
+  { key: 'banners', name: '轮播图' },
+  { key: 'brands', name: '品牌图片' },
   { key: 'avatar', name: '头像' },
   { key: 'other', name: '其他' }
-]
+])
 
 const images = ref([])
 
 // 动态计算文件夹数量
 const folders = computed(() => {
   const counts = { all: images.value.length }
-  folderOptions.forEach(f => {
+  folderOptions.value.forEach(f => {
     counts[f.key] = images.value.filter(img => img.folder === f.key).length
   })
   return [
     { key: 'all', name: '全部图片', count: counts.all },
-    ...folderOptions.map(f => ({ ...f, count: counts[f.key] }))
+    ...folderOptions.value.map(f => ({ ...f, count: counts[f.key] || 0 }))
   ]
 })
 
@@ -101,21 +105,59 @@ const formatSize = (bytes) => {
 const fetchGallery = async () => {
   loading.value = true
   try {
-    const { data, error } = await supabase
-      .from('gallery')
-      .select('*')
-      .order('created_at', { ascending: false })
-    if (error) throw error
-    images.value = data.map(item => ({
-      id: item.id,
-      url: item.url,
-      name: item.name || '未命名',
-      size: item.size,
-      folder: item.folder || 'other',
-      createTime: new Date(item.created_at).toLocaleDateString()
-    }))
+    const allImages = []
+    
+    // 遍历所有定义的文件夹
+    const foldersToCheck = folderOptions.value.map(f => f.key)
+    
+    for (const folder of foldersToCheck) {
+      const { data, error } = await supabase.storage
+        .from('images')
+        .list(folder, {
+          limit: 100,
+          offset: 0,
+          sortBy: { column: 'created_at', order: 'desc' },
+        })
+
+      if (error) {
+        console.error(`Error loading folder ${folder}:`, error)
+        continue
+      }
+
+      if (data) {
+        // 处理每个文件夹的图片
+        const folderImages = data.map(file => {
+          // 忽略 .emptyFolderPlaceholder 等系统文件
+          if (file.name.startsWith('.')) return null
+          
+          // 如果 folder 是空字符串，路径不需要前面的 slash
+          const path = folder ? `${folder}/${file.name}` : file.name
+
+          const { data: { publicUrl } } = supabase.storage
+            .from('images')
+            .getPublicUrl(path)
+
+          return {
+            id: file.id || path, // 使用路径作为唯一标识如果 id 不存在
+            name: file.name,
+            url: publicUrl,
+            size: file.metadata?.size || 0,
+            folder: folder || '',
+            createTime: file.created_at ? new Date(file.created_at).toLocaleDateString() : '未知时间',
+            // 保存原始路径用于后续操作
+            path: path
+          }
+        }).filter(Boolean)
+        
+        allImages.push(...folderImages)
+      }
+    }
+
+    images.value = allImages
+    
   } catch (error) {
     message.error('获取图片失败: ' + error.message)
+    console.error(error)
   } finally {
     loading.value = false
   }
@@ -157,19 +199,15 @@ const handleSelectAll = () => {
 
 const handleDeleteSelected = async () => {
   try {
-    // 同时删除 Storage 中的文件
     const toDelete = images.value.filter(img => selectedImages.value.includes(img.id))
-    for (const img of toDelete) {
-      if (img.url) {
-        const path = img.url.split('/storage/v1/object/public/gallery/')[1]
-        if (path) {
-          await supabase.storage.from('gallery').remove([path])
-        }
-      }
-    }
-    // 删除数据库记录
-    const { error } = await supabase.from('gallery').delete().in('id', selectedImages.value)
+    const paths = toDelete.map(img => img.path || (img.folder ? `${img.folder}/${img.name}` : img.name))
+    
+    if (paths.length === 0) return
+
+    const { error } = await supabase.storage.from('images').remove(paths)
+    
     if (error) throw error
+    
     images.value = images.value.filter(img => !selectedImages.value.includes(img.id))
     selectedImages.value = []
     message.success('删除成功')
@@ -187,17 +225,57 @@ const handleCopyUrl = async (url) => {
   }
 }
 
+// 移动图片到其他文件夹
+const showMoveModal = ref(false)
+const moveTargetFolder = ref('goods')
+
+const handleMoveSelected = async () => {
+  const count = selectedImages.value.length
+  const targetName = folderOptions.value.find(f => f.key === moveTargetFolder.value)?.name
+  
+  try {
+    const toMove = images.value.filter(img => selectedImages.value.includes(img.id))
+    
+    for (const img of toMove) {
+      if (img.folder === moveTargetFolder.value) continue
+      
+      const oldPath = img.path || (img.folder ? `${img.folder}/${img.name}` : img.name)
+      const newPath = moveTargetFolder.value ? `${moveTargetFolder.value}/${img.name}` : img.name
+      
+      const { error } = await supabase.storage
+        .from('images')
+        .move(oldPath, newPath)
+        
+      if (error) throw error
+    }
+
+    // 重新获取列表以更新状态
+    await fetchGallery()
+
+    selectedImages.value = []
+    showMoveModal.value = false
+    message.success(`已移动 ${count} 张图片到「${targetName}」`)
+  } catch (error) {
+    message.error('移动失败: ' + error.message)
+  }
+}
+
 // 自定义上传处理
-const customUpload = async ({ file, onFinish, onError, onProgress }) => {
+const customUpload = async ({ file, onFinish, onError }) => {
   uploading.value = true
   try {
-    const fileExt = file.name.split('.').pop()
-    const fileName = `${Date.now()}_${Math.random().toString(36).slice(2)}.${fileExt}`
-    const filePath = `${uploadFolder.value}/${fileName}`
+    // 保持文件名，或生成唯一文件名以避免冲突
+    // 这里我们保留原文件名，如果需要避免冲突可以加时间戳前缀
+    const fileName = file.name
+    // 检查是否存在同名文件？Storage 如果 upsert=false 会报错，这里默认 upsert=false 看效果
+    // 或者我们主动加个时间戳
+    const uniqueFileName = `${Date.now()}_${fileName}`
+    // 如果 uploadFolder 为空（未分类），则直接放根目录
+    const filePath = uploadFolder.value ? `${uploadFolder.value}/${uniqueFileName}` : uniqueFileName
 
     // 上传到 Supabase Storage
-    const { data: uploadData, error: uploadError } = await supabase.storage
-      .from('gallery')
+    const { error: uploadError } = await supabase.storage
+      .from('images')
       .upload(filePath, file.file, {
         cacheControl: '3600',
         upsert: false
@@ -205,19 +283,8 @@ const customUpload = async ({ file, onFinish, onError, onProgress }) => {
 
     if (uploadError) throw uploadError
 
-    // 获取公开 URL
-    const { data: urlData } = supabase.storage.from('gallery').getPublicUrl(filePath)
-
-    // 保存到数据库
-    const { error: dbError } = await supabase.from('gallery').insert({
-      name: file.name,
-      url: urlData.publicUrl,
-      folder: uploadFolder.value,
-      size: file.file.size
-    })
-
-    if (dbError) throw dbError
-
+    // 不需要写入数据库了
+    
     onFinish()
   } catch (error) {
     message.error('上传失败: ' + error.message)
@@ -232,10 +299,10 @@ const handleUploadFinish = () => {
   fetchGallery()
 }
 
-const handleCloseUploadModal = () => {
-  showUploadModal.value = false
-  fetchGallery()
-}
+// const handleCloseUploadModal = () => {
+//   showUploadModal.value = false
+//   fetchGallery()
+// }
 </script>
 
 <template>
@@ -288,6 +355,14 @@ const handleCloseUploadModal = () => {
                 <n-button type="primary" @click="showUploadModal = true">
                   <template #icon><n-icon :component="CloudUploadOutline" /></template>
                   上传图片
+                </n-button>
+                <n-button
+                  v-if="selectedImages.length > 0"
+                  type="info"
+                  @click="showMoveModal = true"
+                >
+                  <template #icon><n-icon :component="MoveOutline" /></template>
+                  移动 ({{ selectedImages.length }})
                 </n-button>
                 <n-popconfirm v-if="selectedImages.length > 0" @positive-click="handleDeleteSelected">
                   <template #trigger>
@@ -398,6 +473,25 @@ const handleCloseUploadModal = () => {
             </div>
           </n-upload-dragger>
         </n-upload>
+      </n-space>
+    </n-modal>
+
+    <!-- 移动文件夹弹窗 -->
+    <n-modal
+      v-model:show="showMoveModal"
+      preset="dialog"
+      title="移动到文件夹"
+      positive-text="确定"
+      negative-text="取消"
+      @positive-click="handleMoveSelected"
+    >
+      <n-space vertical size="large" style="padding: 16px 0;">
+        <div>选中 {{ selectedImages.length }} 张图片，移动到：</div>
+        <n-select
+          v-model:value="moveTargetFolder"
+          :options="folderOptions.map(f => ({ label: f.name, value: f.key }))"
+          style="width: 100%"
+        />
       </n-space>
     </n-modal>
   </div>

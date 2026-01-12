@@ -4,7 +4,6 @@ import {
   NCard,
   NForm,
   NFormItem,
-  NInput,
   NInputNumber,
   NSwitch,
   NButton,
@@ -12,7 +11,6 @@ import {
   NSelect,
   NDivider,
   NAlert,
-  NSpin,
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
@@ -70,13 +68,9 @@ const fetchSettings = async () => {
     if (error) throw error
     data.forEach(item => {
       const key = item.key.replace(SETTING_PREFIX, '')
-      if (formData.hasOwnProperty(key)) {
-        const val = item.value
+      if (Object.prototype.hasOwnProperty.call(formData, key)) {
         // value 是 jsonb 类型，直接使用
-        if (typeof val === 'boolean') formData[key] = val
-        else if (typeof val === 'number') formData[key] = val
-        else if (typeof val === 'string') formData[key] = val
-        else formData[key] = val
+        formData[key] = item.value
       }
     })
   } catch (error) {
@@ -107,7 +101,8 @@ const handleSubmit = async () => {
   }
 }
 
-const handleReset = () => {
+const handleReset = async () => {
+  await fetchSettings()
   message.info('已重置')
 }
 </script>

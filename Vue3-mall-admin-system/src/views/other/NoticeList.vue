@@ -2,22 +2,15 @@
 import { ref, reactive, h, onMounted } from 'vue'
 import {
   NCard,
-  NDataTable,
-  NButton,
-  NSpace,
-  NInput,
-  NSelect,
   NTag,
-  NPopconfirm,
-  NModal,
-  NForm,
   NFormItem,
-  NSwitch,
+  NInput,
   NInputNumber,
-  useMessage,
-  NSpin
+  NSwitch,
+  useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
+import { SearchBar, DataTable, FormModal, StatusTag, ActionButtons } from '@/components/common'
 
 const message = useMessage()
 const loading = ref(false)
@@ -35,7 +28,6 @@ const statusOptions = [
 
 const showModal = ref(false)
 const modalTitle = ref('添加公告')
-const formRef = ref(null)
 
 const formData = reactive({
   id: null,
@@ -64,7 +56,7 @@ const columns = [
     key: 'status',
     width: 100,
     render(row) {
-      return h(NTag, { type: row.status ? 'success' : 'default' }, { default: () => row.status ? '已发布' : '草稿' })
+      return h(StatusTag, { status: row.status, activeText: '已发布', inactiveText: '草稿' })
     }
   },
   { title: '发布时间', key: 'createTime', width: 180 },
@@ -73,15 +65,15 @@ const columns = [
     key: 'actions',
     width: 200,
     render(row) {
-      return h(NSpace, {}, {
-        default: () => [
-          h(NButton, { size: 'small', type: 'primary', onClick: () => handleEdit(row) }, { default: () => '编辑' }),
-          h(NButton, { size: 'small', type: row.status ? 'warning' : 'success', onClick: () => handleToggleStatus(row) }, { default: () => row.status ? '下架' : '发布' }),
-          h(NPopconfirm, { onPositiveClick: () => handleDelete(row) }, {
-            trigger: () => h(NButton, { size: 'small', type: 'error' }, { default: () => '删除' }),
-            default: () => '确定删除该公告吗？'
-          })
-        ]
+      return h(ActionButtons, {
+        row,
+        showStatus: true,
+        statusActiveText: '下架',
+        statusInactiveText: '发布',
+        deleteConfirmText: '确定删除该公告吗？',
+        onEdit: handleEdit,
+        onDelete: handleDelete,
+        onToggleStatus: handleToggleStatus
       })
     }
   }
@@ -191,52 +183,51 @@ const handleSubmit = () => {
   <div class="notice-list">
     <n-card title="公告管理">
       <!-- 搜索栏 -->
-      <div class="search-bar">
-        <n-space>
-          <n-input v-model:value="searchForm.keyword" placeholder="公告标题" clearable style="width: 200px" />
-          <n-select v-model:value="searchForm.status" :options="statusOptions" placeholder="状态" style="width: 120px" />
-          <n-button type="primary" @click="handleSearch">搜索</n-button>
-          <n-button @click="searchForm.keyword = ''; searchForm.status = null">重置</n-button>
-        </n-space>
-        <n-button type="primary" @click="handleAdd">添加公告</n-button>
-      </div>
+      <SearchBar
+        v-model:keyword="searchForm.keyword"
+        keyword-placeholder="公告标题"
+        :filters="[
+          { key: 'status', value: searchForm.status, options: statusOptions, placeholder: '状态' }
+        ]"
+        add-button-text="添加公告"
+        @search="handleSearch"
+        @reset="searchForm.keyword = ''; searchForm.status = null"
+        @add="handleAdd"
+        @update:filters="({ key, value }) => searchForm[key] = value"
+      />
 
       <!-- 表格 -->
-      <n-data-table
+      <DataTable
         :columns="columns"
         :data="tableData"
+        :loading="loading"
         :pagination="pagination"
-        :bordered="false"
-        striped
       />
     </n-card>
 
     <!-- 添加/编辑弹窗 -->
-    <n-modal v-model:show="showModal" preset="dialog" :title="modalTitle" style="width: 600px">
-      <n-form ref="formRef" :model="formData" label-placement="left" label-width="80px">
-        <n-form-item label="公告标题" path="title">
-          <n-input v-model:value="formData.title" placeholder="请输入公告标题" />
-        </n-form-item>
-        <n-form-item label="公告内容" path="content">
-          <n-input v-model:value="formData.content" type="textarea" :rows="6" placeholder="请输入公告内容" />
-        </n-form-item>
-        <n-form-item label="排序" path="sort">
-          <n-input-number v-model:value="formData.sort" :min="0" style="width: 100%" />
-        </n-form-item>
-        <n-form-item label="置顶" path="isTop">
-          <n-switch v-model:value="formData.isTop" />
-        </n-form-item>
-        <n-form-item label="立即发布" path="status">
-          <n-switch v-model:value="formData.status" />
-        </n-form-item>
-      </n-form>
-      <template #action>
-        <n-space>
-          <n-button @click="showModal = false">取消</n-button>
-          <n-button type="primary" @click="handleSubmit">确定</n-button>
-        </n-space>
-      </template>
-    </n-modal>
+    <FormModal
+      v-model:show="showModal"
+      :title="modalTitle"
+      width="600px"
+      @submit="handleSubmit"
+    >
+      <n-form-item label="公告标题" path="title">
+        <n-input v-model:value="formData.title" placeholder="请输入公告标题" />
+      </n-form-item>
+      <n-form-item label="公告内容" path="content">
+        <n-input v-model:value="formData.content" type="textarea" :rows="6" placeholder="请输入公告内容" />
+      </n-form-item>
+      <n-form-item label="排序" path="sort">
+        <n-input-number v-model:value="formData.sort" :min="0" style="width: 100%" />
+      </n-form-item>
+      <n-form-item label="置顶" path="isTop">
+        <n-switch v-model:value="formData.isTop" />
+      </n-form-item>
+      <n-form-item label="立即发布" path="status">
+        <n-switch v-model:value="formData.status" />
+      </n-form-item>
+    </FormModal>
   </div>
 </template>
 

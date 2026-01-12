@@ -1,4 +1,8 @@
 <script setup>
+defineOptions({
+  name: 'DashboardView'
+})
+
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -9,9 +13,7 @@ import {
   NIcon,
   NButton,
   NButtonGroup,
-  NSpace,
   NTag,
-  NSpin
 } from 'naive-ui'
 import {
   PersonOutline,

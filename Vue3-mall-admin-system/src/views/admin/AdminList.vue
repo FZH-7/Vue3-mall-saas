@@ -27,25 +27,21 @@ import { ref, reactive, h, onMounted } from 'vue'
 
 // Naive UI 组件
 import {
-  NCard,        // 卡片容器
-  NDataTable,   // 数据表格
-  NButton,      // 按钮
-  NSpace,       // 间距容器
-  NInput,       // 输入框
-  NSelect,      // 下拉选择
-  NAvatar,      // 头像
-  NTag,         // 标签
-  NPopconfirm,  // 确认弹窗
-  NModal,       // 模态框/弹窗
-  NForm,        // 表单
-  NFormItem,    // 表单项
-  NSwitch,      // 开关
-  useMessage,   // 消息提示 Hook
-  NSpin         // 加载动画
+  NCard,
+  NAvatar,
+  NTag,
+  NFormItem,
+  NInput,
+  NSelect,
+  NSwitch,
+  useMessage
 } from 'naive-ui'
 
 // Supabase 数据库客户端
 import { supabase } from '@/lib/supabase'
+
+// 通用组件
+import { SearchBar, DataTable, FormModal, StatusTag, ActionButtons } from '@/components/common'
 
 // ==================== 响应式状态定义 ====================
 
@@ -151,7 +147,7 @@ const columns = [
     key: 'status',
     width: 100,
     render(row) {
-      return h(NTag, { type: row.status ? 'success' : 'default' }, { default: () => row.status ? '正常' : '禁用' })
+      return h(StatusTag, { status: row.status })
     }
   },
   { title: '最后登录', key: 'lastLogin', width: 180 },
@@ -160,15 +156,14 @@ const columns = [
     key: 'actions',
     width: 200,
     render(row) {
-      return h(NSpace, {}, {
-        default: () => [
-          h(NButton, { size: 'small', type: 'primary', onClick: () => handleEdit(row) }, { default: () => '编辑' }),
-          h(NButton, { size: 'small', type: row.status ? 'warning' : 'success', onClick: () => handleToggleStatus(row) }, { default: () => row.status ? '禁用' : '启用' }),
-          row.role !== 1 ? h(NPopconfirm, { onPositiveClick: () => handleDelete(row) }, {
-            trigger: () => h(NButton, { size: 'small', type: 'error' }, { default: () => '删除' }),
-            default: () => '确定删除该管理员吗？'
-          }) : null
-        ].filter(Boolean)
+      return h(ActionButtons, {
+        row,
+        showStatus: true,
+        showDelete: row.role !== 1,
+        deleteConfirmText: '确定删除该管理员吗？',
+        onEdit: handleEdit,
+        onDelete: handleDelete,
+        onToggleStatus: handleToggleStatus
       })
     }
   }
@@ -423,105 +418,57 @@ const handleSubmit = async () => {
     <n-card title="管理员管理">
 
       <!-- ========== 搜索栏 ========== -->
-      <div class="search-bar">
-        <!-- n-space: 间距容器，自动为子元素添加间距 -->
-        <n-space>
-          <!--
-            v-model:value: 双向绑定
-            - 用户输入时，自动更新 searchForm.keyword
-            - searchForm.keyword 变化时，自动更新输入框显示
-            clearable: 显示清除按钮
-          -->
-          <n-input v-model:value="searchForm.keyword" placeholder="用户名/昵称" clearable style="width: 160px" />
-
-          <!--
-            :options: 动态绑定选项数组
-            冒号 : 是 v-bind 的简写，表示这是一个 JS 表达式
-          -->
-          <n-select v-model:value="searchForm.status" :options="statusOptions" placeholder="状态" style="width: 100px" />
-          <n-select v-model:value="searchForm.role" :options="roleOptions" placeholder="角色" style="width: 130px" />
-
-          <!-- @click: 点击事件，@ 是 v-on 的简写 -->
-          <n-button type="primary" @click="handleSearch">搜索</n-button>
-
-          <!-- 内联重置：直接在模板中写 JS 表达式 -->
-          <n-button @click="searchForm.keyword = ''; searchForm.status = null; searchForm.role = null">重置</n-button>
-        </n-space>
-        <n-button type="primary" @click="handleAdd">添加管理员</n-button>
-      </div>
+      <SearchBar
+        v-model:keyword="searchForm.keyword"
+        keyword-placeholder="用户名/昵称"
+        :filters="[
+          { key: 'status', value: searchForm.status, options: statusOptions, placeholder: '状态', width: '100px' },
+          { key: 'role', value: searchForm.role, options: roleOptions, placeholder: '角色', width: '130px' }
+        ]"
+        add-button-text="添加管理员"
+        @search="handleSearch"
+        @reset="searchForm.keyword = ''; searchForm.status = null; searchForm.role = null"
+        @add="handleAdd"
+        @update:filters="({ key, value }) => searchForm[key] = value"
+      />
 
       <!-- ========== 数据表格 ========== -->
-      <!-- n-spin: 加载动画包装器，:show 控制是否显示加载状态 -->
-      <n-spin :show="loading">
-        <!--
-          n-data-table: 数据表格组件
-          :columns - 列配置（在 script 中定义）
-          :data - 表格数据
-          :pagination - 分页配置
-          striped - 斑马纹（隔行变色）
-        -->
-        <n-data-table
-          :columns="columns"
-          :data="tableData"
-          :pagination="pagination"
-          :bordered="false"
-          striped
-        />
-      </n-spin>
+      <DataTable
+        :columns="columns"
+        :data="tableData"
+        :loading="loading"
+        :pagination="pagination"
+      />
     </n-card>
 
     <!-- ========== 添加/编辑弹窗 ========== -->
-    <!--
-      n-modal: 模态框/弹窗
-      v-model:show: 双向绑定显示状态
-      preset="dialog": 预设样式（对话框样式）
-    -->
-    <n-modal v-model:show="showModal" preset="dialog" :title="modalTitle" style="width: 500px">
-      <!--
-        n-form: 表单容器
-        :model - 表单数据对象
-        label-placement - 标签位置（left/top）
-        label-width - 标签宽度
-      -->
-      <n-form ref="formRef" :model="formData" label-placement="left" label-width="80px">
-        <!-- n-form-item: 表单项，label 是标签文字，path 用于验证 -->
-        <n-form-item label="用户名" path="username">
-          <!-- :disabled="!!formData.id" - 编辑模式下禁用（!! 转换为布尔值） -->
-          <n-input v-model:value="formData.username" placeholder="请输入用户名" :disabled="!!formData.id" />
-        </n-form-item>
-
-        <!-- v-if: 条件渲染，只有新增模式才显示密码输入框 -->
-        <n-form-item v-if="!formData.id" label="密码" path="password">
-          <n-input v-model:value="formData.password" type="password" show-password-on="click" placeholder="请输入密码" />
-        </n-form-item>
-
-        <n-form-item label="昵称" path="nickname">
-          <n-input v-model:value="formData.nickname" placeholder="请输入昵称" />
-        </n-form-item>
-        <n-form-item label="手机号" path="phone">
-          <n-input v-model:value="formData.phone" placeholder="请输入手机号" />
-        </n-form-item>
-        <n-form-item label="邮箱" path="email">
-          <n-input v-model:value="formData.email" placeholder="请输入邮箱" />
-        </n-form-item>
-        <n-form-item label="角色" path="role">
-          <!-- .slice(1): 数组方法，去掉第一个元素（"全部"选项） -->
-          <n-select v-model:value="formData.role" :options="roleOptions.slice(1)" />
-        </n-form-item>
-        <n-form-item label="状态" path="status">
-          <!-- n-switch: 开关组件 -->
-          <n-switch v-model:value="formData.status" />
-        </n-form-item>
-      </n-form>
-
-      <!-- #action: 具名插槽，用于自定义弹窗底部按钮 -->
-      <template #action>
-        <n-space>
-          <n-button @click="showModal = false">取消</n-button>
-          <n-button type="primary" @click="handleSubmit">确定</n-button>
-        </n-space>
-      </template>
-    </n-modal>
+    <FormModal
+      v-model:show="showModal"
+      :title="modalTitle"
+      @submit="handleSubmit"
+    >
+      <n-form-item label="用户名" path="username">
+        <n-input v-model:value="formData.username" placeholder="请输入用户名" :disabled="!!formData.id" />
+      </n-form-item>
+      <n-form-item v-if="!formData.id" label="密码" path="password">
+        <n-input v-model:value="formData.password" type="password" show-password-on="click" placeholder="请输入密码" />
+      </n-form-item>
+      <n-form-item label="昵称" path="nickname">
+        <n-input v-model:value="formData.nickname" placeholder="请输入昵称" />
+      </n-form-item>
+      <n-form-item label="手机号" path="phone">
+        <n-input v-model:value="formData.phone" placeholder="请输入手机号" />
+      </n-form-item>
+      <n-form-item label="邮箱" path="email">
+        <n-input v-model:value="formData.email" placeholder="请输入邮箱" />
+      </n-form-item>
+      <n-form-item label="角色" path="role">
+        <n-select v-model:value="formData.role" :options="roleOptions.slice(1)" />
+      </n-form-item>
+      <n-form-item label="状态" path="status">
+        <n-switch v-model:value="formData.status" />
+      </n-form-item>
+    </FormModal>
   </div>
 </template>
 

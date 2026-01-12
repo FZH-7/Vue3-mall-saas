@@ -2,23 +2,15 @@
 import { ref, reactive, h, onMounted } from 'vue'
 import {
   NCard,
-  NDataTable,
-  NButton,
-  NSpace,
-  NInput,
-  NSelect,
   NImage,
-  NTag,
-  NPopconfirm,
-  NModal,
-  NForm,
   NFormItem,
+  NInput,
   NInputNumber,
-  NSwitch,
-  NSpin,
+  NSelect,
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
+import { SearchBar, DataTable, FormModal, StatusTag, ActionButtons } from '@/components/common'
 
 const message = useMessage()
 const loading = ref(false)
@@ -36,7 +28,6 @@ const statusOptions = [
 
 const showModal = ref(false)
 const modalTitle = ref('添加商品')
-const formRef = ref(null)
 
 const formData = reactive({
   id: null,
@@ -84,7 +75,7 @@ const columns = [
     key: 'status',
     width: 100,
     render(row) {
-      return h(NTag, { type: row.status === 1 ? 'success' : 'default' }, { default: () => row.status === 1 ? '上架中' : '已下架' })
+      return h(StatusTag, { status: row.status, activeText: '上架中', inactiveText: '已下架' })
     }
   },
   {
@@ -92,14 +83,11 @@ const columns = [
     key: 'actions',
     width: 200,
     render(row) {
-      return h(NSpace, {}, {
-        default: () => [
-          h(NButton, { size: 'small', type: 'primary', onClick: () => handleEdit(row) }, { default: () => '编辑' }),
-          h(NPopconfirm, { onPositiveClick: () => handleDelete(row) }, {
-            trigger: () => h(NButton, { size: 'small', type: 'error' }, { default: () => '删除' }),
-            default: () => '确定删除该商品吗？'
-          })
-        ]
+      return h(ActionButtons, {
+        row,
+        deleteConfirmText: '确定删除该商品吗？',
+        onEdit: handleEdit,
+        onDelete: handleDelete
       })
     }
   }
@@ -245,51 +233,47 @@ const handleSubmit = async () => {
   <div class="goods-list">
     <n-card title="商品管理">
       <!-- 搜索栏 -->
-      <div class="search-bar">
-        <n-space>
-          <n-input v-model:value="searchForm.keyword" placeholder="请输入商品名称" clearable style="width: 200px" />
-          <n-select v-model:value="searchForm.status" :options="statusOptions" placeholder="商品状态" style="width: 120px" />
-          <n-button type="primary" @click="handleSearch">搜索</n-button>
-          <n-button @click="searchForm.keyword = ''; searchForm.status = null">重置</n-button>
-        </n-space>
-        <n-button type="primary" @click="handleAdd">添加商品</n-button>
-      </div>
+      <SearchBar
+        v-model:keyword="searchForm.keyword"
+        keyword-placeholder="请输入商品名称"
+        :filters="[
+          { key: 'status', value: searchForm.status, options: statusOptions, placeholder: '商品状态' }
+        ]"
+        add-button-text="添加商品"
+        @search="handleSearch"
+        @reset="searchForm.keyword = ''; searchForm.status = null"
+        @add="handleAdd"
+        @update:filters="({ key, value }) => searchForm[key] = value"
+      />
 
       <!-- 表格 -->
-      <n-spin :show="loading">
-        <n-data-table
-          :columns="columns"
-          :data="tableData"
-          :pagination="pagination"
-          :bordered="false"
-          striped
-        />
-      </n-spin>
+      <DataTable
+        :columns="columns"
+        :data="tableData"
+        :loading="loading"
+        :pagination="pagination"
+      />
     </n-card>
 
     <!-- 添加/编辑弹窗 -->
-    <n-modal v-model:show="showModal" preset="dialog" :title="modalTitle" style="width: 500px">
-      <n-form ref="formRef" :model="formData" label-placement="left" label-width="80px">
-        <n-form-item label="商品名称" path="name">
-          <n-input v-model:value="formData.name" placeholder="请输入商品名称" />
-        </n-form-item>
-        <n-form-item label="分类" path="category_id">
-          <n-select v-model:value="formData.category_id" :options="categoryOptions" placeholder="请选择分类" clearable />
-        </n-form-item>
-        <n-form-item label="价格" path="price">
-          <n-input-number v-model:value="formData.price" :min="0" :precision="2" style="width: 100%" />
-        </n-form-item>
-        <n-form-item label="库存" path="stock">
-          <n-input-number v-model:value="formData.stock" :min="0" style="width: 100%" />
-        </n-form-item>
-      </n-form>
-      <template #action>
-        <n-space>
-          <n-button @click="showModal = false">取消</n-button>
-          <n-button type="primary" @click="handleSubmit">确定</n-button>
-        </n-space>
-      </template>
-    </n-modal>
+    <FormModal
+      v-model:show="showModal"
+      :title="modalTitle"
+      @submit="handleSubmit"
+    >
+      <n-form-item label="商品名称" path="name">
+        <n-input v-model:value="formData.name" placeholder="请输入商品名称" />
+      </n-form-item>
+      <n-form-item label="分类" path="category_id">
+        <n-select v-model:value="formData.category_id" :options="categoryOptions" placeholder="请选择分类" clearable />
+      </n-form-item>
+      <n-form-item label="价格" path="price">
+        <n-input-number v-model:value="formData.price" :min="0" :precision="2" style="width: 100%" />
+      </n-form-item>
+      <n-form-item label="库存" path="stock">
+        <n-input-number v-model:value="formData.stock" :min="0" style="width: 100%" />
+      </n-form-item>
+    </FormModal>
   </div>
 </template>
 

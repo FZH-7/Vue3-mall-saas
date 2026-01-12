@@ -11,6 +11,7 @@
 
 // 从 vue-router 导入创建路由和历史模式的函数
 import { createRouter, createWebHistory } from 'vue-router'
+import { useUserStore } from '@/stores/user'
 
 /**
  * 创建路由实例
@@ -178,16 +179,15 @@ const router = createRouter({
  *   - next(false): 取消跳转
  */
 router.beforeEach((to, from, next) => {
-  // 从 localStorage 获取登录用户信息
-  // localStorage 是浏览器提供的本地存储，关闭浏览器后数据仍然保留
-  const adminUser = localStorage.getItem('adminUser')
+  // 从 Pinia Store 获取登录状态
+  const userStore = useUserStore()
 
   // to.matched: 当前路由匹配的所有路由记录（包括父路由）
   // some(): 数组方法，只要有一个元素满足条件就返回 true
   // 这里检查目标路由及其父路由是否有 requiresAuth: true
   if (to.matched.some(record => record.meta.requiresAuth)) {
     // 需要认证但未登录
-    if (!adminUser) {
+    if (!userStore.isLoggedIn) {
       // 跳转到登录页，并携带 redirect 参数记录原本想访问的页面
       // 登录成功后可以跳转回来
       next({ path: '/login', query: { redirect: to.fullPath } })
@@ -198,7 +198,7 @@ router.beforeEach((to, from, next) => {
   } else {
     // 不需要认证的页面（如登录页）
     // 如果已登录用户访问登录页，直接跳转到首页
-    if (to.path === '/login' && adminUser) {
+    if (to.path === '/login' && userStore.isLoggedIn) {
       next({ path: '/dashboard' })
     } else {
       next()

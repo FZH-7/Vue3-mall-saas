@@ -14,7 +14,6 @@ import {
   NAvatar,
   NImage,
   NImageGroup,
-  NSpin,
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'

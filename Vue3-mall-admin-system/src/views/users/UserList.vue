@@ -2,22 +2,16 @@
 import { ref, reactive, h, onMounted } from 'vue'
 import {
   NCard,
-  NDataTable,
-  NButton,
-  NSpace,
-  NInput,
-  NSelect,
   NAvatar,
   NTag,
-  NPopconfirm,
-  NModal,
-  NForm,
   NFormItem,
+  NInput,
   NInputNumber,
-  NSpin,
+  NSelect,
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
+import { SearchBar, DataTable, FormModal, StatusTag, ActionButtons } from '@/components/common'
 
 const message = useMessage()
 const loading = ref(false)
@@ -58,7 +52,7 @@ const fetchLevels = async () => {
 
 const showModal = ref(false)
 const modalTitle = ref('编辑用户')
-const formRef = ref(null)
+
 
 const formData = reactive({
   id: null,
@@ -103,7 +97,7 @@ const columns = [
     key: 'status',
     width: 100,
     render(row) {
-      return h(NTag, { type: row.status === 1 ? 'success' : 'error' }, { default: () => row.status === 1 ? '正常' : '禁用' })
+      return h(StatusTag, { status: row.status, inactiveType: 'error' })
     }
   },
   { title: '注册时间', key: 'createTime', width: 180 },
@@ -112,15 +106,13 @@ const columns = [
     key: 'actions',
     width: 200,
     render(row) {
-      return h(NSpace, {}, {
-        default: () => [
-          h(NButton, { size: 'small', type: 'primary', onClick: () => handleEdit(row) }, { default: () => '编辑' }),
-          h(NButton, { size: 'small', type: row.status === 1 ? 'warning' : 'success', onClick: () => handleToggleStatus(row) }, { default: () => row.status === 1 ? '禁用' : '启用' }),
-          h(NPopconfirm, { onPositiveClick: () => handleDelete(row) }, {
-            trigger: () => h(NButton, { size: 'small', type: 'error' }, { default: () => '删除' }),
-            default: () => '确定删除该用户吗？'
-          })
-        ]
+      return h(ActionButtons, {
+        row,
+        showStatus: true,
+        deleteConfirmText: '确定删除该用户吗？',
+        onEdit: handleEdit,
+        onDelete: handleDelete,
+        onToggleStatus: handleToggleStatus
       })
     }
   }
@@ -255,53 +247,49 @@ const handleSubmit = async () => {
   <div class="user-list">
     <n-card title="用户管理">
       <!-- 搜索栏 -->
-      <div class="search-bar">
-        <n-space>
-          <n-input v-model:value="searchForm.keyword" placeholder="用户名/手机号" clearable style="width: 180px" />
-          <n-select v-model:value="searchForm.status" :options="statusOptions" placeholder="状态" style="width: 120px" />
-          <n-select v-model:value="searchForm.level" :options="levelOptions" placeholder="会员等级" style="width: 140px" />
-          <n-button type="primary" @click="handleSearch">搜索</n-button>
-          <n-button @click="searchForm.keyword = ''; searchForm.status = null; searchForm.level = null">重置</n-button>
-        </n-space>
-      </div>
+      <SearchBar
+        v-model:keyword="searchForm.keyword"
+        keyword-placeholder="用户名/手机号"
+        :filters="[
+          { key: 'status', value: searchForm.status, options: statusOptions, placeholder: '状态' },
+          { key: 'level', value: searchForm.level, options: levelOptions, placeholder: '会员等级', width: '140px' }
+        ]"
+        :show-add-button="false"
+        @search="handleSearch"
+        @reset="searchForm.keyword = ''; searchForm.status = null; searchForm.level = null"
+        @update:filters="({ key, value }) => searchForm[key] = value"
+      />
 
       <!-- 表格 -->
-      <n-spin :show="loading">
-        <n-data-table
-          :columns="columns"
-          :data="tableData"
-          :pagination="pagination"
-          :bordered="false"
-          striped
-        />
-      </n-spin>
+      <DataTable
+        :columns="columns"
+        :data="tableData"
+        :loading="loading"
+        :pagination="pagination"
+      />
     </n-card>
 
     <!-- 编辑弹窗 -->
-    <n-modal v-model:show="showModal" preset="dialog" :title="modalTitle" style="width: 500px">
-      <n-form ref="formRef" :model="formData" label-placement="left" label-width="80px">
-        <n-form-item label="昵称" path="nickname">
-          <n-input v-model:value="formData.nickname" placeholder="请输入昵称" />
-        </n-form-item>
-        <n-form-item label="手机号" path="phone">
-          <n-input v-model:value="formData.phone" placeholder="请输入手机号" />
-        </n-form-item>
-        <n-form-item label="会员等级" path="level">
-          <n-select v-model:value="formData.level" :options="levelOptions.slice(1)" placeholder="请选择会员等级" />
-        </n-form-item>
-        <n-form-item label="余额" path="balance">
-          <n-input-number v-model:value="formData.balance" :min="0" :precision="2" style="width: 100%">
-            <template #prefix>¥</template>
-          </n-input-number>
-        </n-form-item>
-      </n-form>
-      <template #action>
-        <n-space>
-          <n-button @click="showModal = false">取消</n-button>
-          <n-button type="primary" @click="handleSubmit">确定</n-button>
-        </n-space>
-      </template>
-    </n-modal>
+    <FormModal
+      v-model:show="showModal"
+      :title="modalTitle"
+      @submit="handleSubmit"
+    >
+      <n-form-item label="昵称" path="nickname">
+        <n-input v-model:value="formData.nickname" placeholder="请输入昵称" />
+      </n-form-item>
+      <n-form-item label="手机号" path="phone">
+        <n-input v-model:value="formData.phone" placeholder="请输入手机号" />
+      </n-form-item>
+      <n-form-item label="会员等级" path="level">
+        <n-select v-model:value="formData.level" :options="levelOptions.slice(1)" placeholder="请选择会员等级" />
+      </n-form-item>
+      <n-form-item label="余额" path="balance">
+        <n-input-number v-model:value="formData.balance" :min="0" :precision="2" style="width: 100%">
+          <template #prefix>¥</template>
+        </n-input-number>
+      </n-form-item>
+    </FormModal>
   </div>
 </template>
 

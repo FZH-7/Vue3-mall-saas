@@ -2,28 +2,22 @@
 import { ref, reactive, h, onMounted } from 'vue'
 import {
   NCard,
-  NDataTable,
   NButton,
-  NSpace,
   NTag,
-  NPopconfirm,
-  NModal,
-  NForm,
   NFormItem,
   NInput,
   NInputNumber,
   NSwitch,
-  NSpin,
   useMessage
 } from 'naive-ui'
 import { supabase } from '@/lib/supabase'
+import { DataTable, FormModal, StatusTag, ActionButtons } from '@/components/common'
 
 const message = useMessage()
 const loading = ref(false)
 
 const showModal = ref(false)
 const modalTitle = ref('添加会员等级')
-const formRef = ref(null)
 
 const formData = reactive({
   id: null,
@@ -62,7 +56,7 @@ const columns = [
     key: 'status',
     width: 100,
     render(row) {
-      return h(NTag, { type: row.status ? 'success' : 'default' }, { default: () => row.status ? '启用' : '禁用' })
+      return h(StatusTag, { status: row.status, activeText: '启用', inactiveText: '禁用' })
     }
   },
   {
@@ -70,14 +64,11 @@ const columns = [
     key: 'actions',
     width: 200,
     render(row) {
-      return h(NSpace, {}, {
-        default: () => [
-          h(NButton, { size: 'small', type: 'primary', onClick: () => handleEdit(row) }, { default: () => '编辑' }),
-          h(NPopconfirm, { onPositiveClick: () => handleDelete(row) }, {
-            trigger: () => h(NButton, { size: 'small', type: 'error' }, { default: () => '删除' }),
-            default: () => '确定删除该等级吗？'
-          })
-        ]
+      return h(ActionButtons, {
+        row,
+        deleteConfirmText: '确定删除该等级吗？',
+        onEdit: handleEdit,
+        onDelete: handleDelete
       })
     }
   }
@@ -187,48 +178,42 @@ const handleSubmit = async () => {
       </div>
 
       <!-- 表格 -->
-      <n-spin :show="loading">
-        <n-data-table
-          :columns="columns"
-          :data="tableData"
-          :pagination="pagination"
-          :bordered="false"
-          striped
-        />
-      </n-spin>
+      <DataTable
+        :columns="columns"
+        :data="tableData"
+        :loading="loading"
+        :pagination="pagination"
+      />
     </n-card>
 
     <!-- 添加/编辑弹窗 -->
-    <n-modal v-model:show="showModal" preset="dialog" :title="modalTitle" style="width: 550px">
-      <n-form ref="formRef" :model="formData" label-placement="left" label-width="80px">
-        <n-form-item label="等级名称" path="name">
-          <n-input v-model:value="formData.name" placeholder="请输入等级名称" />
-        </n-form-item>
-        <n-form-item label="等级" path="level">
-          <n-input-number v-model:value="formData.level" :min="1" style="width: 100%" />
-        </n-form-item>
-        <n-form-item label="折扣" path="discount">
-          <n-input-number v-model:value="formData.discount" :min="1" :max="100" style="width: 100%">
-            <template #suffix>%（100为不打折）</template>
-          </n-input-number>
-        </n-form-item>
-        <n-form-item label="所需积分" path="minPoints">
-          <n-input-number v-model:value="formData.minPoints" :min="0" style="width: 100%" />
-        </n-form-item>
-        <n-form-item label="等级说明" path="description">
-          <n-input v-model:value="formData.description" type="textarea" placeholder="请输入等级说明" />
-        </n-form-item>
-        <n-form-item label="状态" path="status">
-          <n-switch v-model:value="formData.status" />
-        </n-form-item>
-      </n-form>
-      <template #action>
-        <n-space>
-          <n-button @click="showModal = false">取消</n-button>
-          <n-button type="primary" @click="handleSubmit">确定</n-button>
-        </n-space>
-      </template>
-    </n-modal>
+    <FormModal
+      v-model:show="showModal"
+      :title="modalTitle"
+      width="550px"
+      @submit="handleSubmit"
+    >
+      <n-form-item label="等级名称" path="name">
+        <n-input v-model:value="formData.name" placeholder="请输入等级名称" />
+      </n-form-item>
+      <n-form-item label="等级" path="level">
+        <n-input-number v-model:value="formData.level" :min="1" style="width: 100%" />
+      </n-form-item>
+      <n-form-item label="折扣" path="discount">
+        <n-input-number v-model:value="formData.discount" :min="1" :max="100" style="width: 100%">
+          <template #suffix>%（100为不打折）</template>
+        </n-input-number>
+      </n-form-item>
+      <n-form-item label="所需积分" path="minPoints">
+        <n-input-number v-model:value="formData.minPoints" :min="0" style="width: 100%" />
+      </n-form-item>
+      <n-form-item label="等级说明" path="description">
+        <n-input v-model:value="formData.description" type="textarea" placeholder="请输入等级说明" />
+      </n-form-item>
+      <n-form-item label="状态" path="status">
+        <n-switch v-model:value="formData.status" />
+      </n-form-item>
+    </FormModal>
   </div>
 </template>
 
